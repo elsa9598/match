@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>엘사의 짝맞추기 게임</title>
+    <style>
+        /* 1. 기본 스타일 설정 */
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+        body {
+            background-color: #FFF5F7; /* 따뜻한 배경색 */
+            font-family: 'Gamja Flower', cursive, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* 2. 상단 정보창 (타이머) */
+        .info-bar {
+            width: 100%;
+            height: 8vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #555;
+            background: #fff;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+            z-index: 10;
+        }
+        #timer { color: #ff6b6b; margin-left: 10px; }
+
+        /* 3. 게임 보드 (4x5 그리드) */
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            grid-template-rows: repeat(5, 1fr);
+            gap: 10px;
+            width: 95vw;
+            height: 90vh; /* 화면 꽉 차게 */
+            padding: 10px;
+            max-width: 600px; /* 태블릿 등에서 너무 커지지 않게 */
+        }
+
+        /* 4. 카드 스타일 */
+        .card {
+            background-color: transparent;
+            perspective: 1000px;
+            cursor: pointer;
+            position: relative;
+        }
+
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .card.flip .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        .card-front, .card-back {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            border: 2px solid #eee;
+        }
+
+        .card-front {
+            background-color: #FFD1DC; /* 카드 뒷면 색상 (분홍) */
+            font-size: 2rem;
+            color: white;
+        }
+        
+        /* 카드 뒷면 물음표 등 장식 */
+        .card-front::after {
+            content: '🐾';
+            font-size: 24px;
+        }
+
+        .card-back {
+            background-color: white;
+            transform: rotateY(180deg);
+        }
+
+        .card-back img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain; /* 이미지 비율 유지하며 꽉 채우기 */
+            padding: 5px;
+        }
+
+        /* 5. 오버레이 화면 (시작, 성공, 실패) */
+        .overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255, 255, 255, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+        }
+        
+        .hidden { display: none !important; }
+
+        .overlay img {
+            width: 200px;
+            height: 200px;
+            object-fit: contain;
+            margin-bottom: 20px;
+            animation: bounce 2s infinite;
+        }
+
+        .overlay h1 {
+            font-size: 3rem;
+            color: #333;
+            margin-bottom: 30px;
+            font-weight: 900;
+        }
+
+        .btn {
+            padding: 15px 40px;
+            font-size: 1.5rem;
+            background-color: #ff6b6b;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(255, 107, 107, 0.4);
+            transition: transform 0.2s;
+        }
+
+        .btn:active { transform: scale(0.95); }
+
+        /* 애니메이션 */
+        @keyframes bounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-20px); }
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="info-bar">
+        남은 시간: <span id="timer">60</span>초
+    </div>
+
+    <div class="game-board" id="gameBoard">
+        </div>
+
+    <div id="startScreen" class="overlay">
+        <img src="e.png" alt="Start">
+        <h1>짝맞추기<br>게임</h1>
+        <button class="btn" onclick="startGame()">게임 시작!</button>
+    </div>
+
+    <div id="successScreen" class="overlay hidden">
+        <img src="e.png" alt="Success">
+        <h1 style="color: #4CAF50;">잘했어!</h1>
+        <button class="btn" onclick="location.reload()">다시 하기</button>
+    </div>
+
+    <div id="failScreen" class="overlay hidden">
+        <img src="i.png" alt="Fail">
+        <h1 style="color: #ff6b6b;">zZZ...</h1>
+        <button class="btn" onclick="location.reload()">다시 할래?</button>
+    </div>
+
+    <script>
+        // 1. 이미지 파일명 목록 (10개)
+        const images = [
+            'c.png', 'h.png', 'd.png', 'a.png', 'j.png',
+            'b.png', 'i.png', 'f.png', 'k.png', 'e.png'
+        ];
+
+        let cards = []; // 20장의 카드 데이터
+        let hasFlippedCard = false;
+        let lockBoard = false;
+        let firstCard, secondCard;
+        let matchedPairs = 0;
+        let timeLeft = 60;
+        let timerInterval;
+
+        // --- 소리 효과 (Web Audio API: 파일 없이 소리내기) ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        
+        function playTone(freq, type, duration) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const sounds = {
+            click: () => playTone(600, 'sine', 0.1),
+            match: () => { playTone(800, 'sine', 0.1); setTimeout(() => playTone(1200, 'sine', 0.2), 100); },
+            fail: () => { playTone(300, 'sawtooth', 0.3); },
+            win: () => { 
+                playTone(500, 'square', 0.1); 
+                setTimeout(() => playTone(700, 'square', 0.1), 150);
+                setTimeout(() => playTone(1000, 'square', 0.4), 300);
+            },
+            lose: () => {
+                playTone(400, 'sawtooth', 0.3);
+                setTimeout(() => playTone(300, 'sawtooth', 0.6), 300);
+            }
+        };
+
+        // --- 게임 로직 ---
+
+        function initGame() {
+            const gameBoard = document.getElementById('gameBoard');
+            gameBoard.innerHTML = '';
+            // 이미지 2세트 만들기
+            let deck = [...images, ...images];
+            // 섞기 (Fisher-Yates Shuffle)
+            deck.sort(() => 0.5 - Math.random());
+
+            deck.forEach(imgSrc => {
+                const card = document.createElement('div');
+                card.classList.add('card');
+                card.dataset.name = imgSrc;
+                
+                card.innerHTML = `
+                    <div class="card-inner">
+                        <div class="card-front"></div>
+                        <div class="card-back">
+                            <img src="${imgSrc}" alt="pet">
+                        </div>
+                    </div>
+                `;
+                card.addEventListener('click', flipCard);
+                gameBoard.appendChild(card);
+            });
+        }
+
+        function startGame() {
+            document.getElementById('startScreen').classList.add('hidden');
+            initGame();
+            startTimer();
+            // 배경음악 재생을 원하시면 여기에 audio.play() 추가
+        }
+
+        function startTimer() {
+            const timerEl = document.getElementById('timer');
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.innerText = timeLeft;
+                if (timeLeft <= 0) {
+                    gameOver(false);
+                }
+            }, 1000);
+        }
+
+        function flipCard() {
+            if (lockBoard) return;
+            if (this === firstCard) return;
+
+            this.classList.add('flip');
+            sounds.click();
+
+            if (!hasFlippedCard) {
+                // 첫 번째 카드 클릭
+                hasFlippedCard = true;
+                firstCard = this;
+                return;
+            }
+
+            // 두 번째 카드 클릭
+            secondCard = this;
+            checkForMatch();
+        }
+
+        function checkForMatch() {
+            let isMatch = firstCard.dataset.name === secondCard.dataset.name;
+
+            if (isMatch) {
+                disableCards();
+                sounds.match();
+                matchedPairs++;
+                if (matchedPairs === images.length) {
+                    setTimeout(() => gameOver(true), 500);
+                }
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            firstCard.removeEventListener('click', flipCard);
+            secondCard.removeEventListener('click', flipCard);
+            resetBoard();
+        }
+
+        function unflipCards() {
+            lockBoard = true;
+            sounds.fail(); // 매칭 실패 소리
+            setTimeout(() => {
+                firstCard.classList.remove('flip');
+                secondCard.classList.remove('flip');
+                resetBoard();
+            }, 1000); // 1초 뒤 뒤집힘
+        }
+
+        function resetBoard() {
+            [hasFlippedCard, lockBoard] = [false, false];
+            [firstCard, secondCard] = [null, null];
+        }
+
+        function gameOver(isWin) {
+            clearInterval(timerInterval);
+            if (isWin) {
+                sounds.win();
+                document.getElementById('successScreen').classList.remove('hidden');
+            } else {
+                sounds.lose();
+                document.getElementById('failScreen').classList.remove('hidden');
+            }
+        }
+    </script>
+</body>
+</html>
